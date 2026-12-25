@@ -13,6 +13,7 @@ export use registry.nu
 export use search.nu
 export use status.nu
 export use test.nu
+export use update.nu
 
 
 export-env {
@@ -49,6 +50,7 @@ export-env {
 @example "Search for specific version" { nupm search my-package --pkg-version 1.2.0 }
 @example "Check status of specific package directory" { nupm status ./my-package }
 @example "Run tests" { nupm test }
+@example "Update all installed packages" { nupm update }
 export def main [subcommand?]: nothing -> nothing {
     nupm-home-prompt --no-confirm=false
 

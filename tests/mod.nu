@@ -118,6 +118,76 @@ export def install-git-url-auto [] {
     }
 }
 
+export def update-registry-package [] {
+    with-test-env {
+        nupm install spam_script -v 0.1.0
+        check-file-content 0.1.0
+
+        nupm update spam_script
+        check-file-content 0.2.0
+
+        let installed = open ($env.NUPM_HOME | path join installed.nuon)
+        assert equal $installed.spam_script.version "0.2.0"
+
+        # Running update again when already up to date should succeed
+        nupm update spam_script
+        check-file-content 0.2.0
+    }
+}
+
+export def update-path-package [] {
+    with-test-env {
+        let pkg_copy = ($env.NUPM_TEMP | path join spam_script_local)
+        cp --recursive tests/packages/spam_script_old $pkg_copy
+
+        nupm install --path $pkg_copy
+        check-file-content 0.1.0
+
+        rm --recursive $pkg_copy
+        cp --recursive tests/packages/spam_script $pkg_copy
+
+        nupm update spam_script
+        check-file-content 0.2.0
+
+        let installed = open ($env.NUPM_HOME | path join installed.nuon)
+        assert equal $installed.spam_script.version "0.2.0"
+    }
+}
+
+export def update-git-package [] {
+    with-test-env {
+        nupm install nushell/nupm
+        assert installed [modules nupm]
+
+        nupm update nupm
+        assert installed [modules nupm]
+    }
+}
+
+export def update-all-packages [] {
+    with-test-env {
+        nupm install spam_script -v 0.1.0
+        nupm install --path tests/packages/spam_module
+
+        nupm update
+        check-file-content 0.2.0
+        assert installed [modules spam_module mod.nu]
+    }
+}
+
+export def update-uninstalled-package-fails [] {
+    with-test-env {
+        let out = try {
+            nupm update nonexistent-pkg
+            "wrong value that shouldn't match the assert below"
+        } catch {|err|
+            $err.msg
+        }
+
+        assert ("is not installed" in $out)
+    }
+}
+
 export def install-from-local-registry [] {
     with-test-env {
         $env.NUPM_REGISTRIES = {}

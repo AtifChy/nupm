@@ -16,6 +16,8 @@ export const REGISTRY_IDX_FILENAME = "registry_index.nuon"
 export const REGISTRY_FILENAME = "registry.nuon"
 # package manifest filename
 export const PACKAGE_FILENAME = "nupm.nuon"
+# installed packages tracking filename
+export const INSTALLED_FILENAME = "installed.nuon"
 
 # Default registry
 export const DEFAULT_NUPM_REGISTRIES = {
@@ -105,6 +107,10 @@ export def cache-dir [--ensure]: nothing -> path {
     }
 
     $d
+}
+
+export def installed-file []: nothing -> path {
+    $env.NUPM_HOME | path join $INSTALLED_FILENAME
 }
 
 export def tmp-dir [subdir: string, --ensure]: nothing -> path {

@@ -22,6 +22,7 @@ export def search-package [
     package: string  # Name of the package
     --registry: string  # Which registry to use (name or path)
     --exact-match  # Searched package name must match exactly
+    --refresh  # Bypass cached remote registry index
 ]: nothing -> table {
     let registries = if (not ($registry | is-empty)) and ($registry in $env.NUPM_REGISTRIES) {
         # If $registry is a valid column in $env.NUPM_REGISTRIES, use that
@@ -56,7 +57,7 @@ export def search-package [
                 try {
                     let cache = registry-cache $name
 
-                    let reg = if ($cache.file | path exists) {
+                    let reg = if (not $refresh) and ($cache.file | path exists) {
                         open $cache.file
                     } else {
                         let data = http get $url_or_path

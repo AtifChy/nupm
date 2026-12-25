@@ -86,13 +86,23 @@ nupm install foo --path
 
 ### update a package [[toc](#table-of-content)]
 
-Assuming the repository is already cloned, you can update the module package with the following:
+Update all installed packages tracked by `nupm`:
 
 ```nushell
-do { cd foo; git pull }
-nupm install foo --force --path
+nupm update
 ```
-This usage will likely change once a dedicated `nupm update` command is added.
+
+Update a specific installed package:
+
+```nushell
+nupm update foo
+```
+
+Or update directly from a GitHub shorthand or git URL:
+
+```nushell
+nupm update nushell/foo
+```
 
 ### define a package [[toc](#table-of-content)]
 
