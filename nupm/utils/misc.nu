@@ -46,6 +46,27 @@ export def hash-file []: path -> string {
     open --raw | hash-fn
 }
 
+# Resolve a package specifier to a git URL, or null if it is not a git URL or owner/repo shorthand
+export def resolve-git-url [package: string]: nothing -> oneof<string, nothing> {
+    if $package =~ '^(https?|git|ssh)://' {
+        return $package
+    }
+    if $package =~ '^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+:.+' {
+        return $package
+    }
+    if $package =~ '^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._-]+$' {
+        let repo = $package | split row '/' | get 1
+        if $repo in ['.' '..'] {
+            return null
+        }
+        if ($package | str ends-with '.git') {
+            return $"https://github.com/($package)"
+        }
+        return $"https://github.com/($package).git"
+    }
+    null
+}
+
 # Extensions to the `url ...` commands
 export module url {
 

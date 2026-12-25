@@ -1,7 +1,7 @@
 use utils/completions.nu complete-registries
 use utils/dirs.nu [ nupm-home-prompt cache-dir module-dir script-dir tmp-dir PACKAGE_FILENAME ]
 use utils/log.nu [throw-error]
-use utils/misc.nu [check-cols hash-fn url]
+use utils/misc.nu [check-cols hash-fn url resolve-git-url]
 use utils/package.nu open-package-file
 use utils/registry.nu search-package
 use utils/version.nu filter-by-version
@@ -291,6 +291,8 @@ def git-clone [
 # Installation consists of two parts:
 # 1. Fetching the package (if the package is online)
 # 2. Installing the package (build action, if any; copy files to install location)
+@example "Install a package directly from GitHub shorthand" { nupm install nushell/foo }
+@example "Install a package directly from a git URL" { nupm install https://github.com/nushell/foo.git }
 export def main [
     package  # Name, path, or link to the package
     --registry: string@complete-registries  # Which registry to use (either a name
@@ -299,7 +301,7 @@ export def main [
     --path  # Install package from a directory with nupm.nuon given by 'name'
     --force(-f)  # Overwrite already installed package
     --no-confirm  # Allows to bypass the interactive confirmation, useful for scripting
-    --git # Install package from remote git repository, (shorthand for git clone + install)
+    --git # Force treating package as a git repository (URLs and owner/repo shorthands are auto-detected)
     --branch: string # Branch or tag name to pull
 ]: nothing -> nothing {
     if not (nupm-home-prompt --no-confirm=$no_confirm) {
@@ -309,10 +311,18 @@ export def main [
     let pkg: path = if $path {
         assert ($pkg_version == null) "Use only --path or --pkg-version, not both" --error-label={text: "invalid_arguments", span:(metadata $path | get span)}
         $package
-    } else if $git {
-        git-clone $package --branch=$branch --directory=(tmp-dir git-clone --ensure)
     } else {
-        fetch-package $package --registry $registry --version $pkg_version
+        let resolved_git_url = if $git or ($registry == null) {
+            resolve-git-url ($package | into string)
+        } else {
+            null
+        }
+        if $git or $resolved_git_url != null {
+            let git_url = ($resolved_git_url | default ($package | into string))
+            git-clone $git_url --branch=$branch --directory=(tmp-dir git-clone --ensure)
+        } else {
+            fetch-package $package --registry $registry --version $pkg_version
+        }
     }
 
     install-path $pkg --force=$force

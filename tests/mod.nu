@@ -2,6 +2,7 @@ use std/assert
 
 use ../nupm/utils/dirs.nu
 use ../nupm/utils/dirs.nu [ tmp-dir REGISTRY_FILENAME ]
+use ../nupm/utils/misc.nu resolve-git-url
 use ../nupm
 
 const DIRNAME = path self .
@@ -70,6 +71,48 @@ export def install-custom [] {
 export def install-custom-git [] {
     with-test-env {
         nupm install --git https://github.com/nushell/nupm.git
+
+        assert installed [modules nupm]
+    }
+}
+
+export def resolve-git-url-detection [] {
+    # GitHub owner/repo shorthand
+    assert equal (resolve-git-url "nushell/foo") "https://github.com/nushell/foo.git"
+    assert equal (resolve-git-url "nushell/foo.git") "https://github.com/nushell/foo.git"
+    assert equal (resolve-git-url "my-org/my_pkg.nu") "https://github.com/my-org/my_pkg.nu.git"
+
+    # Full URLs
+    assert equal (resolve-git-url "https://github.com/nushell/nupm") "https://github.com/nushell/nupm"
+    assert equal (resolve-git-url "https://github.com/nushell/nupm.git") "https://github.com/nushell/nupm.git"
+    assert equal (resolve-git-url "http://example.com/repo.git") "http://example.com/repo.git"
+    assert equal (resolve-git-url "ssh://git@github.com/nushell/nupm.git") "ssh://git@github.com/nushell/nupm.git"
+    assert equal (resolve-git-url "git://github.com/nushell/nupm.git") "git://github.com/nushell/nupm.git"
+    assert equal (resolve-git-url "git@github.com:nushell/nupm.git") "git@github.com:nushell/nupm.git"
+
+    # Non-git inputs
+    assert equal (resolve-git-url "spam_script") null
+    assert equal (resolve-git-url "invalid-package") null
+    assert equal (resolve-git-url "./local/path") null
+    assert equal (resolve-git-url "../parent/path") null
+    assert equal (resolve-git-url "/abs/path") null
+    assert equal (resolve-git-url "tests/packages/spam_script") null
+    assert equal (resolve-git-url "owner/.") null
+    assert equal (resolve-git-url "owner/..") null
+    assert equal (resolve-git-url 'C:\Users\foo') null
+}
+
+export def install-git-shorthand [] {
+    with-test-env {
+        nupm install nushell/nupm
+
+        assert installed [modules nupm]
+    }
+}
+
+export def install-git-url-auto [] {
+    with-test-env {
+        nupm install https://github.com/nushell/nupm.git
 
         assert installed [modules nupm]
     }

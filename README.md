@@ -65,15 +65,23 @@ As an illustrative example, the following demonstrates use of a fictional `foo` 
 
 ### install a package [[toc](#table-of-content)]
 
+GitHub `owner/repo` shorthands and git URLs are auto-detected and cloned automatically (no `--git` flag required):
+
 ```nushell
-git clone https://github.com/nushell/foo.git
-nupm install foo --path
+nupm install nushell/foo
 ```
 
 or
 
 ```nushell
-nupm install https://github.com/nushell/foo.git --git
+nupm install https://github.com/nushell/foo.git
+```
+
+or from a local directory:
+
+```nushell
+git clone https://github.com/nushell/foo.git
+nupm install foo --path
 ```
 
 ### update a package [[toc](#table-of-content)]
