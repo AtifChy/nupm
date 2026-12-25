@@ -1,3 +1,4 @@
+use utils/collections.nu [ open-collections update-all-collections ]
 use utils/completions.nu [ complete-installed complete-registries ]
 use utils/dirs.nu [ nupm-home-prompt tmp-dir ]
 use utils/installed.nu [ open-installed record-installed ]
@@ -81,12 +82,13 @@ export def main [
     let installed = open-installed
 
     if $package == null {
-        if ($installed | is-empty) {
+        let collections = open-collections
+        if ($installed | is-empty) and ($collections | is-empty) {
             print "No installed packages to update."
             return
         }
 
-        let failures = (
+        let pkg_failures = (
             $installed
             | values
             | sort-by name
@@ -102,6 +104,19 @@ export def main [
             | compact
         )
 
+        let col_failures = if ($collections | is-empty) {
+            []
+        } else {
+            try {
+                update-all-collections
+                []
+            } catch {|err|
+                print $"Failed to update collections: ($err.msg)"
+                ["collections"]
+            }
+        }
+
+        let failures = ($pkg_failures | append $col_failures)
         if not ($failures | is-empty) {
             throw-error "update_failed" (
                 $"Failed to update package\(s\): ($failures | str join ', ')"

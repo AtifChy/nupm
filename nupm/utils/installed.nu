@@ -32,8 +32,14 @@ export def record-installed [
         branch: $branch
         path: (if $path != null { $path | path expand } else { null })
         registry: $registry
+        scripts: ($pkg.scripts? | default [])
     }
 
     let installed = (open-installed | upsert $pkg.name $entry)
+    save-installed $installed
+}
+
+export def remove-installed [name: string]: nothing -> nothing {
+    let installed = (open-installed | reject -o $name)
     save-installed $installed
 }

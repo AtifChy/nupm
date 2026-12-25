@@ -224,6 +224,185 @@ export def init-setup [] {
         # Force overwrite re-run
         nupm init --home $custom_home --output $autoload --force --no-confirm
         assert ($autoload | path exists)
+        assert (($custom_home | path join autoload.nu) | path exists)
+    }
+}
+
+def create-mock-collection-repo [dir: path]: nothing -> path {
+    mkdir (
+        $dir | path join aliases git
+    ) (
+        $dir | path join custom-completions cargo
+    ) (
+        $dir | path join custom-completions git
+    ) (
+        $dir | path join modules sample_mod
+    ) (
+        $dir | path join themes nu-themes
+    )
+
+    'export alias mock-gs = echo "git status v1"'
+    | save --raw ($dir | path join aliases git git-aliases.nu)
+
+    'export extern "mock-cargo" []'
+    | save --raw ($dir | path join custom-completions cargo cargo-completions.nu)
+
+    'export extern "mock-git" []'
+    | save --raw ($dir | path join custom-completions git git-completions.nu)
+
+    'export def hello [] { "hello from sample_mod" }'
+    | save --raw ($dir | path join modules sample_mod mod.nu)
+
+    '{ name: "nu-themes", version: "0.1.0", type: "module" }'
+    | save --raw ($dir | path join themes nupm.nuon)
+
+    'export def theme [] { "mock theme" }'
+    | save --raw ($dir | path join themes nu-themes mod.nu)
+
+    git -C $dir init | ignore
+    git -C $dir config user.email "test@example.com" | ignore
+    git -C $dir config user.name "Test" | ignore
+    git -C $dir add . | ignore
+    git -C $dir commit -m "init" | ignore
+
+    $dir
+}
+
+export def collection-add-and-list [] {
+    with-test-env {
+        let repo = (create-mock-collection-repo ($env.NUPM_TEMP | path join mock_nu_scripts))
+
+        nupm collection add $repo --name nu_scripts --no-confirm
+
+        let cols = (nupm collection list)
+        assert equal ($cols | length) 1
+        assert equal $cols.0.name "nu_scripts"
+        assert equal $cols.0.enabled_count 0
+
+        let items = (nupm collection list nu_scripts)
+        assert ("aliases/git" in ($items | get item))
+        assert ("custom-completions/cargo" in ($items | get item))
+        assert ("custom-completions/git" in ($items | get item))
+        assert ("modules/sample_mod" in ($items | get item))
+        assert ("themes" in ($items | get item))
+
+        let completions = (nupm collection list nu_scripts --category custom-completions)
+        assert equal ($completions | length) 2
+    }
+}
+
+export def collection-enable-autoload-and-verify [] {
+    with-test-env {
+        let repo = (create-mock-collection-repo ($env.NUPM_TEMP | path join mock_nu_scripts))
+        nupm collection add $repo --name nu_scripts --no-confirm
+
+        nupm collection enable nu_scripts aliases/git custom-completions/cargo modules/sample_mod themes
+
+        let autoload = ($env.NUPM_HOME | path join autoload.nu)
+        assert ($autoload | path exists)
+        let autoload_content = (open --raw $autoload)
+        assert ("git-aliases.nu" in $autoload_content)
+        assert ("cargo-completions.nu" in $autoload_content)
+        assert (not ("sample_mod" in $autoload_content))
+
+        let alias_res = (^$nu.current-exe --no-config-file --commands $"source ($autoload | to nuon); mock-gs" | complete)
+        assert equal $alias_res.exit_code 0
+        assert equal ($alias_res.stdout | str trim) "git status v1"
+
+        let ext_res = (^$nu.current-exe --no-config-file --commands $"source ($autoload | to nuon); scope commands | where name == 'mock-cargo' | length" | complete)
+        assert equal $ext_res.exit_code 0
+        assert equal ($ext_res.stdout | str trim) "1"
+
+        assert installed [modules sample_mod mod.nu]
+        assert installed [modules nu-themes mod.nu]
+    }
+}
+
+export def collection-enable-no-autoload [] {
+    with-test-env {
+        let repo = (create-mock-collection-repo ($env.NUPM_TEMP | path join mock_nu_scripts))
+        nupm collection add $repo --name nu_scripts --no-confirm
+
+        nupm collection enable nu_scripts custom-completions/cargo --no-autoload
+
+        let autoload_content = (open --raw ($env.NUPM_HOME | path join autoload.nu))
+        assert (not ("cargo-completions.nu" in $autoload_content))
+    }
+}
+
+export def collection-ambiguous-name-fails [] {
+    with-test-env {
+        let repo = (create-mock-collection-repo ($env.NUPM_TEMP | path join mock_nu_scripts))
+        nupm collection add $repo --name nu_scripts --no-confirm
+
+        let out = try {
+            nupm collection enable nu_scripts git
+            "should not reach here"
+        } catch {|err|
+            $err.msg
+        }
+
+        assert ("ambiguous" in ($out | str lowercase))
+        assert ("aliases/git" in $out)
+        assert ("custom-completions/git" in $out)
+    }
+}
+
+export def collection-disable-and-remove [] {
+    with-test-env {
+        let repo = (create-mock-collection-repo ($env.NUPM_TEMP | path join mock_nu_scripts))
+        nupm collection add $repo --name nu_scripts --no-confirm
+        nupm collection enable nu_scripts aliases/git modules/sample_mod themes
+
+        nupm collection disable nu_scripts aliases/git
+        let autoload_content = (open --raw ($env.NUPM_HOME | path join autoload.nu))
+        assert (not ("git-aliases.nu" in $autoload_content))
+
+        nupm collection remove nu_scripts
+        assert equal (nupm collection list | length) 0
+        assert (not (($env.NUPM_HOME | path join modules sample_mod) | path exists))
+        assert (not (($env.NUPM_HOME | path join modules nu-themes) | path exists))
+        assert (not (($env.NUPM_HOME | path join collections nu_scripts) | path exists))
+    }
+}
+
+export def collection-update [] {
+    with-test-env {
+        let repo = (create-mock-collection-repo ($env.NUPM_TEMP | path join mock_nu_scripts))
+        nupm collection add $repo --name nu_scripts --no-confirm
+        nupm collection enable nu_scripts aliases/git
+
+        'export alias mock-gs = echo "git status v2"'
+        | save --raw --force ($repo | path join aliases git git-aliases.nu)
+        git -C $repo add . | ignore
+        git -C $repo commit -m "update alias" | ignore
+
+        nupm collection update nu_scripts
+
+        let autoload = ($env.NUPM_HOME | path join autoload.nu)
+        let alias_res = (^$nu.current-exe --no-config-file --commands $"source ($autoload | to nuon); mock-gs" | complete)
+        assert equal $alias_res.exit_code 0
+        assert equal ($alias_res.stdout | str trim) "git status v2"
+    }
+}
+
+export def list-and-uninstall [] {
+    with-test-env {
+        nupm install --path tests/packages/spam_script
+        nupm install --path tests/packages/spam_module
+
+        let items = (nupm list)
+        assert equal ($items | length) 2
+        assert ("spam_script" in ($items | get name))
+        assert ("spam_module" in ($items | get name))
+
+        nupm uninstall spam_script
+        assert (not (($env.NUPM_HOME | path join scripts spam_script.nu) | path exists))
+        assert (not (($env.NUPM_HOME | path join scripts spam_bar.nu) | path exists))
+
+        nupm uninstall spam_module
+        assert (not (($env.NUPM_HOME | path join modules spam_module) | path exists))
+        assert equal (nupm list | length) 0
     }
 }
 

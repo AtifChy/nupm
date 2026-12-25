@@ -7,13 +7,16 @@ use utils/dirs.nu [
 
 use utils/registry.nu open-index
 
+export use collection.nu
 export use init.nu
 export use install.nu
+export use list.nu
 export use publish.nu
 export use registry.nu
 export use search.nu
 export use status.nu
 export use test.nu
+export use uninstall.nu
 export use update.nu
 
 
@@ -53,6 +56,9 @@ export-env {
 @example "Check status of specific package directory" { nupm status ./my-package }
 @example "Run tests" { nupm test }
 @example "Update all installed packages" { nupm update }
+@example "Add a script collection" { nupm collection add nushell/nu_scripts }
+@example "List installed packages and collection items" { nupm list }
+@example "Uninstall a package" { nupm uninstall my-package }
 export def main [subcommand?]: nothing -> nothing {
     nupm-home-prompt --no-confirm=false
 

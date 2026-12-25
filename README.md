@@ -120,6 +120,36 @@ Or update directly from a GitHub shorthand or git URL:
 nupm update nushell/foo
 ```
 
+### manage script collections (e.g. `nu_scripts`)
+
+Large monorepos like `nushell/nu_scripts` can be cloned once as a collection so you can selectively enable aliases, custom completions, modules, and packaged subdirectories:
+
+```nushell
+# Clone the collection once into $env.NUPM_HOME/collections/nu_scripts
+nupm collection add nushell/nu_scripts
+
+# Browse items (optionally filter by category or enabled status)
+nupm collection list nu_scripts
+nupm collection list nu_scripts --category custom-completions
+
+# Enable specific items (aliases & completions are added to $env.NUPM_HOME/autoload.nu)
+nupm collection enable nu_scripts custom-completions/cargo aliases/git
+
+# Disable or update items later
+nupm collection disable nu_scripts aliases/git
+nupm collection update nu_scripts
+```
+
+> If you already ran `nupm init` previously, re-run `nupm init --force` once so your shell autoloads `$env.NUPM_HOME/autoload.nu`.
+
+### list and uninstall packages
+
+```nushell
+nupm list
+nupm uninstall foo
+nupm uninstall custom-completions/cargo
+```
+
 ### define a package [[toc](#table-of-content)]
 
 In order to use a module-based package with Nupm, a directory should be structured similar to the following `foo` module:

@@ -18,6 +18,10 @@ export const REGISTRY_FILENAME = "registry.nuon"
 export const PACKAGE_FILENAME = "nupm.nuon"
 # installed packages tracking filename
 export const INSTALLED_FILENAME = "installed.nuon"
+# collections tracking filename
+export const COLLECTIONS_FILENAME = "collections.nuon"
+# managed autoload script filename
+export const AUTOLOAD_FILENAME = "autoload.nu"
 
 # Default registry
 export const DEFAULT_NUPM_REGISTRIES = {
@@ -111,6 +115,24 @@ export def cache-dir [--ensure]: nothing -> path {
 
 export def installed-file []: nothing -> path {
     $env.NUPM_HOME | path join $INSTALLED_FILENAME
+}
+
+export def collections-dir [--ensure]: nothing -> path {
+    let d = $env.NUPM_HOME | path join "collections"
+
+    if $ensure {
+        mkdir $d
+    }
+
+    $d
+}
+
+export def collections-file []: nothing -> path {
+    $env.NUPM_HOME | path join $COLLECTIONS_FILENAME
+}
+
+export def autoload-file []: nothing -> path {
+    $env.NUPM_HOME | path join $AUTOLOAD_FILENAME
 }
 
 export def tmp-dir [subdir: string, --ensure]: nothing -> path {
