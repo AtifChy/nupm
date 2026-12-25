@@ -32,14 +32,30 @@ Both of the above commands will make `nupm` and all its subcommands available in
 > ```
 
 ## :gear: configuration [[toc](#table-of-content)]
-One can change the location of the Nupm directory with `$env.NUPM_HOME`, e.g.
+The easiest way to set up `nupm` is to run:
+
+```nushell
+nupm init
+```
+
+This creates the `NUPM_HOME` directories, initializes `registry_index.nuon`, copies `nupm` into `modules/nupm`, updates your current session environment, and writes an autoload script (in `$nu.user-autoload-dirs`) so `nupm` loads automatically in new Nushell sessions.
+
+To inspect or manually add the setup snippet to your config instead of writing any files:
+
+```nushell
+nupm init --print
+```
+
+You can also customize the location with `--home <path>`, `--output <path>`, or overwrite existing files with `--force`.
+
+Manual configuration is still supported via `$env.NUPM_HOME`, `$env.NU_LIB_DIRS`, and `$env.PATH`, e.g.
 ```nushell
 # env.nu
 
 $env.NUPM_HOME = ($env.XDG_DATA_HOME | path join "nupm")
 ```
 
-Because Nupm will install modules and scripts in `{{nupm-home}}/modules/` and `{{nupm-home}}/scripts/` respectively, it is a good idea to add these paths to `$env.NU_LIB_DIRS` and `$env.PATH` respectively, e.g. if you have `$env.NUPM_HOME` defined:
+Because Nupm will install modules and scripts in `{{nupm-home}}/modules/` and `{{nupm-home}}/scripts/` respectively, add these paths to `$env.NU_LIB_DIRS` and `$env.PATH`, e.g.:
 ```nushell
 # env.nu
 

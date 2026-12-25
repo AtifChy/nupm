@@ -188,6 +188,45 @@ export def update-uninstalled-package-fails [] {
     }
 }
 
+export def init-print [] {
+    with-test-env {
+        let custom_home = ($env.NUPM_TEMP | path join init_print_home)
+        let out = (nupm init --print --home $custom_home)
+
+        assert ("$env.NUPM_HOME" in $out)
+        assert ("NU_LIB_DIRS" in $out)
+        assert ("PATH" in $out)
+        assert ("use $_nupm_module" in $out)
+        assert (not ($custom_home | path exists))
+    }
+}
+
+export def init-setup [] {
+    with-test-env {
+        let custom_home = ($env.NUPM_TEMP | path join init_home)
+        let autoload = ($env.NUPM_TEMP | path join autoload nupm.nu)
+
+        nupm init --home $custom_home --output $autoload --no-confirm
+
+        assert (($custom_home | path join modules nupm mod.nu) | path exists)
+        assert (($custom_home | path join scripts) | path exists)
+        assert (($custom_home | path join cache) | path exists)
+        assert (($custom_home | path join registry_index.nuon) | path exists)
+        assert ($autoload | path exists)
+
+        let res = (^$nu.current-exe --no-config-file --commands $"source ($autoload | to nuon); help nupm" | complete)
+        assert equal $res.exit_code 0
+
+        # Idempotent re-run without --force
+        nupm init --home $custom_home --output $autoload --no-confirm
+        assert ($autoload | path exists)
+
+        # Force overwrite re-run
+        nupm init --home $custom_home --output $autoload --force --no-confirm
+        assert ($autoload | path exists)
+    }
+}
+
 export def install-from-local-registry [] {
     with-test-env {
         $env.NUPM_REGISTRIES = {}

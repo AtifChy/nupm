@@ -7,6 +7,7 @@ use utils/dirs.nu [
 
 use utils/registry.nu open-index
 
+export use init.nu
 export use install.nu
 export use publish.nu
 export use registry.nu
@@ -45,6 +46,7 @@ export-env {
 # Configuration:
 #   Set `NUPM_HOME` environment variable to change installation directory
 #   Set `NUPM_REGISTRIES` to configure package registries
+@example "Initialize nupm for your shell" { nupm init }
 @example "Install a package from a local directory" { nupm install my-package --path }
 @example "Publish a package" { nupm publish my-registry.nuon --local --save }
 @example "Search for specific version" { nupm search my-package --pkg-version 1.2.0 }
