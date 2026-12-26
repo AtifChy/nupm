@@ -22,6 +22,7 @@ export def record-installed [
     --branch: string
     --path: path
     --registry: string
+    --autoload
 ]: nothing -> nothing {
     let entry = {
         name: $pkg.name
@@ -33,6 +34,7 @@ export def record-installed [
         path: (if $path != null { $path | path expand } else { null })
         registry: $registry
         scripts: ($pkg.scripts? | default [])
+        autoload: $autoload
     }
 
     let installed = (open-installed | upsert $pkg.name $entry)

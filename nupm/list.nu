@@ -19,7 +19,7 @@ export def main [
                 version: $entry.version
                 type: $entry.type
                 source: $entry.source
-                autoload: false
+                autoload: ($entry.autoload? | default false)
             }
         }
     }

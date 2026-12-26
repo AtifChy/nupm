@@ -96,6 +96,15 @@ GitHub `owner/repo` shorthands and git URLs are auto-detected and cloned automat
 nupm install nushell/foo
 ```
 
+Automatically load an installed script or module in new shells via `$env.NUPM_HOME/autoload.nu` (scripts use `source`, modules use `use ... *`):
+
+```nushell
+nupm install nushell/foo --autoload
+# or toggle later:
+nupm update foo --autoload
+nupm update foo --no-autoload
+```
+
 With a specific branch or tag:
 
 ```nushell

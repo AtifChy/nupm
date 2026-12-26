@@ -487,6 +487,37 @@ export def list-and-uninstall [] {
     }
 }
 
+export def install-autoload-script-and-module [] {
+    with-test-env {
+        nupm install --path tests/packages/spam_script --autoload
+        nupm install --path tests/packages/spam_module --autoload
+
+        let items = (nupm list)
+        assert equal ($items | where name == "spam_script" | first | get autoload) true
+        assert equal ($items | where name == "spam_module" | first | get autoload) true
+
+        let autoload = ($env.NUPM_HOME | path join autoload.nu)
+        let content = (open --raw $autoload)
+        assert ($content | str contains "source ")
+        assert ($content | str contains "spam_script.nu")
+        assert ($content | str contains "use ")
+        assert ($content | str contains "spam_module")
+
+        # Update preserves autoload flag by default
+        nupm update spam_script
+        assert equal (nupm list | where name == "spam_script" | first | get autoload) true
+
+        # --no-autoload removes it from autoload.nu
+        nupm update spam_script --no-autoload
+        assert equal (nupm list | where name == "spam_script" | first | get autoload) false
+        assert (not ((open --raw $autoload) | str contains "spam_script.nu"))
+
+        # Uninstall removes module from autoload.nu
+        nupm uninstall spam_module
+        assert (not ((open --raw $autoload) | str contains "spam_module"))
+    }
+}
+
 export def install-from-local-registry [] {
     with-test-env {
         $env.NUPM_REGISTRIES = {}

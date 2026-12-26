@@ -1,4 +1,4 @@
-use utils/collections.nu [ open-collections disable-collection-item ]
+use utils/collections.nu [ open-collections disable-collection-item sync-autoload ]
 use utils/completions.nu complete-all-installed
 use utils/dirs.nu [ module-dir script-dir ]
 use utils/installed.nu [ open-installed remove-installed ]
@@ -41,6 +41,7 @@ export def main [
         } | ignore
 
         remove-installed $package
+        sync-autoload
         print $"Uninstalled package '($package)'"
         return
     }

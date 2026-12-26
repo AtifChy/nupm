@@ -1,3 +1,4 @@
+use utils/collections.nu sync-autoload
 use utils/completions.nu complete-registries
 use utils/dirs.nu [ nupm-home-prompt tmp-dir ]
 use utils/installed.nu record-installed
@@ -22,6 +23,7 @@ export def main [
     --no-confirm  # Allows to bypass the interactive confirmation, useful for scripting
     --git # Force treating package as a git repository (URLs and owner/repo shorthands are auto-detected)
     --branch: string # Branch or tag name to pull
+    --autoload # Load installed script or module automatically via autoload.nu
 ]: nothing -> nothing {
     if not (nupm-home-prompt --no-confirm=$no_confirm) {
         return
@@ -30,7 +32,7 @@ export def main [
     if $path {
         assert ($pkg_version == null) "Use only --path or --pkg-version, not both" --error-label={text: "invalid_arguments", span:(metadata $path | get span)}
         let installed_pkg = install-path $package --force=$force
-        record-installed $installed_pkg --source path --path $package
+        record-installed $installed_pkg --source path --path $package --autoload=$autoload
     } else {
         let resolved_git_url = if $git or ($registry == null) {
             resolve-git-url ($package | into string)
@@ -41,11 +43,13 @@ export def main [
             let git_url = ($resolved_git_url | default ($package | into string))
             let pkg_dir = git-clone $git_url --branch=$branch --directory=(tmp-dir git-clone --ensure)
             let installed_pkg = install-path $pkg_dir --force=$force
-            record-installed $installed_pkg --source git --url $git_url --branch $branch
+            record-installed $installed_pkg --source git --url $git_url --branch $branch --autoload=$autoload
         } else {
             let fetched = fetch-package $package --registry $registry --version $pkg_version
             let installed_pkg = install-path $fetched.path --force=$force
-            record-installed $installed_pkg --source registry --registry $registry
+            record-installed $installed_pkg --source registry --registry $registry --autoload=$autoload
         }
     }
+
+    sync-autoload
 }

@@ -1,6 +1,7 @@
 # Utilities for managing script collections (e.g. nushell/nu_scripts)
 
-use dirs.nu [ collections-dir collections-file autoload-file module-dir overrides-dir PACKAGE_FILENAME ]
+use dirs.nu [ collections-dir collections-file autoload-file module-dir script-dir overrides-dir PACKAGE_FILENAME ]
+use installed.nu open-installed
 use installer.nu [ install-path ]
 use log.nu throw-error
 
@@ -121,8 +122,40 @@ def scan-item-nu-files [item_dir: path, item_key: string]: nothing -> list<strin
     | each {|f| $"($item_key)/($f | path basename)" }
 }
 
-# Regenerate $env.NUPM_HOME/autoload.nu deterministically from all enabled collection items
+# Regenerate $env.NUPM_HOME/autoload.nu deterministically from all enabled packages and collection items
 export def sync-autoload []: nothing -> nothing {
+    let pkg_lines = (
+        open-installed
+        | values
+        | sort-by name
+        | each {|entry|
+            if ($entry.autoload? | default false) {
+                match $entry.type {
+                    "script" => {
+                        let p = (script-dir | path join $"($entry.name).nu" | path expand)
+                        if ($p | path exists) {
+                            $"source ($p | to nuon)"
+                        } else {
+                            null
+                        }
+                    },
+                    "module" => {
+                        let p = (module-dir | path join $entry.name | path expand)
+                        if ($p | path exists) {
+                            $"use ($p | to nuon) *"
+                        } else {
+                            null
+                        }
+                    },
+                    _ => null,
+                }
+            } else {
+                null
+            }
+        }
+        | compact
+    )
+
     let collections = open-collections
 
     let use_lines = (
@@ -162,7 +195,7 @@ export def sync-autoload []: nothing -> nothing {
         | flatten
     )
 
-    let content = ([$AUTOLOAD_HEADER] | append $use_lines | str join (char nl))
+    let content = ([$AUTOLOAD_HEADER] | append $pkg_lines | append $use_lines | str join (char nl))
     mkdir $env.NUPM_HOME
     $content | save --raw --force (autoload-file)
 }

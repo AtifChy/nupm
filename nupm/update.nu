@@ -1,4 +1,4 @@
-use utils/collections.nu [ open-collections update-all-collections ]
+use utils/collections.nu [ open-collections update-all-collections sync-autoload ]
 use utils/completions.nu [ complete-installed complete-registries ]
 use utils/dirs.nu [ nupm-home-prompt tmp-dir ]
 use utils/installed.nu [ open-installed record-installed ]
@@ -11,13 +11,24 @@ def update-entry [
     --registry: string
     --pkg-version: string
     --branch: string
+    --autoload
+    --no-autoload
 ]: nothing -> nothing {
+    let target_autoload = if $autoload {
+        true
+    } else if $no_autoload {
+        false
+    } else {
+        $entry.autoload? | default false
+    }
+
     match $entry.source {
         "git" => {
             let target_branch = ($branch | default $entry.branch)
             let pkg_dir = git-clone $entry.url --branch=$target_branch --directory=(tmp-dir git-clone --ensure)
             let installed_pkg = install-path $pkg_dir --force
-            record-installed $installed_pkg --source git --url $entry.url --branch $target_branch
+            record-installed $installed_pkg --source git --url $entry.url --branch $target_branch --autoload=$target_autoload
+            sync-autoload
 
             if $installed_pkg.version != $entry.version {
                 print $"Updated ($entry.name): ($entry.version) -> ($installed_pkg.version)"
@@ -32,7 +43,8 @@ def update-entry [
                 )
             }
             let installed_pkg = install-path $entry.path --force
-            record-installed $installed_pkg --source path --path $entry.path
+            record-installed $installed_pkg --source path --path $entry.path --autoload=$target_autoload
+            sync-autoload
 
             if $installed_pkg.version != $entry.version {
                 print $"Updated ($entry.name): ($entry.version) -> ($installed_pkg.version)"
@@ -45,12 +57,17 @@ def update-entry [
             let fetched = fetch-package $entry.name --registry $target_reg --version $pkg_version --refresh
 
             if $pkg_version == null and $fetched.version == $entry.version {
+                if $target_autoload != ($entry.autoload? | default false) {
+                    record-installed $entry --source registry --registry $target_reg --autoload=$target_autoload
+                    sync-autoload
+                }
                 print $"Package ($entry.name) is already up to date \(($entry.version)\)"
                 return
             }
 
             let installed_pkg = install-path $fetched.path --force
-            record-installed $installed_pkg --source registry --registry $target_reg
+            record-installed $installed_pkg --source registry --registry $target_reg --autoload=$target_autoload
+            sync-autoload
             print $"Updated ($entry.name): ($entry.version) -> ($installed_pkg.version)"
         },
         _ => {
@@ -73,6 +90,8 @@ export def main [
     --registry: string@complete-registries  # Override registry for registry packages
     --pkg-version(-v): string               # Specific version to update to (registry packages)
     --branch: string                        # Override branch or tag name (git packages)
+    --autoload                              # Enable autoload.nu loading for updated package(s)
+    --no-autoload                           # Disable autoload.nu loading for updated package(s)
     --no-confirm                            # Bypass interactive confirmation
 ]: nothing -> nothing {
     if not (nupm-home-prompt --no-confirm=$no_confirm) {
@@ -94,7 +113,7 @@ export def main [
             | sort-by name
             | each {|entry|
                 try {
-                    update-entry $entry --registry $registry --pkg-version $pkg_version --branch $branch
+                    update-entry $entry --registry $registry --pkg-version $pkg_version --branch $branch --autoload=$autoload --no-autoload=$no_autoload
                     null
                 } catch {|err|
                     print $"Failed to update ($entry.name): ($err.msg)"
@@ -126,7 +145,7 @@ export def main [
     }
 
     if $package in $installed {
-        update-entry ($installed | get $package) --registry $registry --pkg-version $pkg_version --branch $branch
+        update-entry ($installed | get $package) --registry $registry --pkg-version $pkg_version --branch $branch --autoload=$autoload --no-autoload=$no_autoload
         return
     }
 
@@ -134,11 +153,12 @@ export def main [
     if $resolved_git_url != null {
         let matches = ($installed | values | where {|e| $e.source == "git" and $e.url == $resolved_git_url })
         if not ($matches | is-empty) {
-            update-entry ($matches | first) --branch $branch
+            update-entry ($matches | first) --branch $branch --autoload=$autoload --no-autoload=$no_autoload
         } else {
             let pkg_dir = git-clone $resolved_git_url --branch=$branch --directory=(tmp-dir git-clone --ensure)
             let installed_pkg = install-path $pkg_dir --force
-            record-installed $installed_pkg --source git --url $resolved_git_url --branch $branch
+            record-installed $installed_pkg --source git --url $resolved_git_url --branch $branch --autoload=$autoload
+            sync-autoload
             print $"Updated ($installed_pkg.name) \(($installed_pkg.version)\)"
         }
     } else {
