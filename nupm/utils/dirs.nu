@@ -127,6 +127,16 @@ export def collections-dir [--ensure]: nothing -> path {
     $d
 }
 
+export def overrides-dir [--ensure]: nothing -> path {
+    let d = $env.NUPM_HOME | path join "overrides"
+
+    if $ensure {
+        mkdir $d
+    }
+
+    $d
+}
+
 export def collections-file []: nothing -> path {
     $env.NUPM_HOME | path join $COLLECTIONS_FILENAME
 }

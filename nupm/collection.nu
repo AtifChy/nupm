@@ -3,9 +3,11 @@ use utils/collections.nu [
     open-collections save-collections discover-collection-items
     enable-collection-item disable-collection-item
     update-collection update-all-collections sync-autoload
+    prepare-collection-override sync-collection-override
+    reset-collection-override diff-collection-override
 ]
 use utils/completions.nu complete-collections
-use utils/dirs.nu [ nupm-home-prompt collections-dir ]
+use utils/dirs.nu [ nupm-home-prompt collections-dir overrides-dir ]
 use utils/installer.nu git-clone
 use utils/log.nu throw-error
 use utils/misc.nu resolve-git-url
@@ -116,6 +118,7 @@ export def list [
                 category: $it.category
                 enabled: ($enabled_entry != null)
                 autoload: (if $enabled_entry != null { $enabled_entry.autoload } else { false })
+                override: (if $enabled_entry != null { $enabled_entry.override? | default false } else { false })
                 manifest: $it.has_manifest
             }
         }
@@ -195,8 +198,99 @@ export def remove [
         rm --recursive --force $col.dir
     }
 
+    let col_overrides = (overrides-dir | path join $collection)
+    if ($col_overrides | path exists) {
+        rm --recursive --force $col_overrides
+    }
+
     let remaining = (open-collections | reject $collection)
     save-collections $remaining
     sync-autoload
     print $"Removed collection '($collection)'"
+}
+
+def resolve-editor [explicit?: string]: nothing -> list<string> {
+    let candidate = (
+        if ($explicit != null) and (not ($explicit | is-empty)) {
+            $explicit
+        } else if ($env.config.buffer_editor? | is-not-empty) {
+            $env.config.buffer_editor
+        } else if ($env.VISUAL? | is-not-empty) {
+            $env.VISUAL
+        } else if ($env.EDITOR? | is-not-empty) {
+            $env.EDITOR
+        } else {
+            null
+        }
+    )
+
+    if $candidate == null {
+        throw-error "editor_not_found" (
+            "No editor configured. Set $env.config.buffer_editor or $env.EDITOR, pass --editor <cmd>, or use --path."
+        )
+    }
+
+    if ($candidate | describe | str starts-with "list") {
+        let parts = ($candidate | where {|p| ($p | into string | is-not-empty) })
+        if ($parts | is-empty) {
+            throw-error "editor_not_found" (
+                "No editor configured. Set $env.config.buffer_editor or $env.EDITOR, pass --editor <cmd>, or use --path."
+            )
+        }
+        $parts
+    } else {
+        let parts = ($candidate | into string | split row ' ' | where ($it | is-not-empty))
+        if ($parts | is-empty) {
+            throw-error "editor_not_found" (
+                "No editor configured. Set $env.config.buffer_editor or $env.EDITOR, pass --editor <cmd>, or use --path."
+            )
+        }
+        $parts
+    }
+}
+
+# Create and edit a local copy-on-edit override for a collection item
+@example "Edit git aliases from nu_scripts in your editor" { nupm collection edit nu_scripts aliases/git }
+@example "Create/get the local override path without opening an editor" { nupm collection edit nu_scripts aliases/git --path }
+@example "Compare local override against upstream" { nupm collection edit nu_scripts aliases/git --diff }
+@example "Discard local override and revert to upstream" { nupm collection edit nu_scripts aliases/git --reset }
+export def edit [
+    collection: string@complete-collections  # Collection name
+    item: string                             # Item path or unambiguous short name
+    --file: string                           # Specific file inside the item directory to open
+    --editor: string                         # Editor command to use (overrides config/VISUAL/EDITOR)
+    --path                                   # Create override if needed and print path without opening editor
+    --diff                                   # Show diff between upstream and local override
+    --reset                                  # Delete local override and revert to upstream
+]: nothing -> oneof<path, string, nothing> {
+    if $reset {
+        let key = (reset-collection-override $collection $item)
+        print $"Reset local override for ($key) in collection '($collection)'"
+        return null
+    }
+
+    if $diff {
+        return (diff-collection-override $collection $item)
+    }
+
+    let info = (prepare-collection-override $collection $item)
+    let target = if $file != null {
+        let p = ($info.override_dir | path join $file)
+        assert ($p | path exists) $"File '($file)' does not exist in override directory ($info.override_dir)"
+        $p
+    } else if ($info.files | length) == 1 {
+        $info.override_dir | path join ($info.files | first | path basename)
+    } else {
+        $info.override_dir
+    }
+
+    if $path {
+        return $target
+    }
+
+    let editor_cmd = (resolve-editor $editor)
+    ^($editor_cmd | first) ...($editor_cmd | skip 1) $target
+    sync-collection-override $collection $info.item | ignore
+    print $"Synced local override for ($info.item)"
+    null
 }

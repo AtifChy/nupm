@@ -1,6 +1,6 @@
 # Utilities for managing script collections (e.g. nushell/nu_scripts)
 
-use dirs.nu [ collections-dir collections-file autoload-file module-dir PACKAGE_FILENAME ]
+use dirs.nu [ collections-dir collections-file autoload-file module-dir overrides-dir PACKAGE_FILENAME ]
 use installer.nu [ install-path ]
 use log.nu throw-error
 
@@ -105,6 +105,22 @@ export def resolve-collection-item [collection_dir: path, query: string]: nothin
     )
 }
 
+export def item-override-dir [col_name: string, item_key: string]: nothing -> path {
+    overrides-dir | path join $col_name ...($item_key | split row '/')
+}
+
+def scan-item-nu-files [item_dir: path, item_key: string]: nothing -> list<string> {
+    if not ($item_dir | path exists) {
+        return []
+    }
+    ls $item_dir
+    | where type == file
+    | where {|it| $it.name | str ends-with ".nu" }
+    | get name
+    | sort
+    | each {|f| $"($item_key)/($f | path basename)" }
+}
+
 # Regenerate $env.NUPM_HOME/autoload.nu deterministically from all enabled collection items
 export def sync-autoload []: nothing -> nothing {
     let collections = open-collections
@@ -124,7 +140,12 @@ export def sync-autoload []: nothing -> nothing {
                     $entry.files
                     | sort
                     | each {|rel_file|
-                        let abs_path = ($col.dir | path join ...($rel_file | split row '/') | path expand)
+                        let base_dir = if ($entry.override? | default false) {
+                            overrides-dir | path join $col.name
+                        } else {
+                            $col.dir
+                        }
+                        let abs_path = ($base_dir | path join ...($rel_file | split row '/') | path expand)
                         if ($abs_path | path exists) {
                             $"use ($abs_path | to nuon) *"
                         } else {
@@ -151,8 +172,18 @@ def apply-collection-item [
     resolved: record
     --no-autoload
     --autoload
+    --use-override
 ]: nothing -> record {
-    let item_dir = ($col.dir | path join ...($resolved.item | split row '/'))
+    let item_dir = if $use_override {
+        item-override-dir $col.name $resolved.item
+    } else {
+        $col.dir | path join ...($resolved.item | split row '/')
+    }
+    let files = if $use_override {
+        scan-item-nu-files $item_dir $resolved.item
+    } else {
+        $resolved.files
+    }
 
     if $resolved.has_manifest {
         let pkg = (install-path $item_dir --force)
@@ -163,6 +194,7 @@ def apply-collection-item [
             files: []
             autoload: false
             installed_name: $pkg.name
+            override: $use_override
         }
     } else if $resolved.category == "modules" {
         let mod_name = ($resolved.item | split row '/' | last)
@@ -173,18 +205,20 @@ def apply-collection-item [
             item: $resolved.item
             category: $resolved.category
             kind: "module"
-            files: $resolved.files
+            files: $files
             autoload: ($autoload and (not $no_autoload))
             installed_name: $mod_name
+            override: $use_override
         }
     } else {
         {
             item: $resolved.item
             category: $resolved.category
             kind: "autoload"
-            files: $resolved.files
+            files: $files
             autoload: (not $no_autoload)
             installed_name: null
+            override: $use_override
         }
     }
 }
@@ -297,6 +331,10 @@ export def update-collection [col_name: string]: nothing -> nothing {
             if $resolved == null {
                 print $"Warning: enabled item '($item_key)' no longer exists in collection '($col_name)'"
                 $acc
+            } else if ($old_entry.override? | default false) and (item-override-dir $col_name $item_key | path exists) {
+                let updated_entry = (apply-collection-item $col $resolved --autoload=$old_entry.autoload --no-autoload=(not $old_entry.autoload) --use-override)
+                print $"Note: '($item_key)' has a local override \(upstream pull succeeded; use 'nupm collection edit ($col_name) ($item_key) --diff' to compare\)"
+                $acc | upsert $resolved.item $updated_entry
             } else {
                 let updated_entry = (apply-collection-item $col $resolved --autoload=$old_entry.autoload --no-autoload=(not $old_entry.autoload))
                 $acc | upsert $resolved.item $updated_entry
@@ -309,6 +347,129 @@ export def update-collection [col_name: string]: nothing -> nothing {
     save-collections $new_collections
     sync-autoload
     print $"Updated collection '($col_name)'"
+}
+
+export def prepare-collection-override [
+    col_name: string
+    query: string
+]: nothing -> record {
+    let collections = open-collections
+    if $col_name not-in $collections {
+        throw-error "collection_not_found" $"Collection '($col_name)' is not registered."
+    }
+
+    let initial_col = ($collections | get $col_name)
+    let resolved = (resolve-collection-item $initial_col.dir $query)
+
+    if $resolved.item not-in $initial_col.enabled {
+        enable-collection-item $col_name $resolved.item | ignore
+    }
+
+    let latest_collections = open-collections
+    let col = ($latest_collections | get $col_name)
+    let old_entry = ($col.enabled | get $resolved.item)
+    let upstream_dir = ($col.dir | path join ...($resolved.item | split row '/'))
+    let override_dir = (item-override-dir $col_name $resolved.item)
+
+    if not ($override_dir | path exists) {
+        mkdir ($override_dir | path dirname)
+        cp --recursive $upstream_dir $override_dir
+    }
+
+    let updated_entry = (apply-collection-item $col $resolved --autoload=$old_entry.autoload --no-autoload=(not $old_entry.autoload) --use-override)
+    let new_enabled = ($col.enabled | upsert $resolved.item $updated_entry)
+    let new_col = ($col | upsert enabled $new_enabled)
+    let new_collections = ($latest_collections | upsert $col_name $new_col)
+    save-collections $new_collections
+    sync-autoload
+
+    {
+        item: $resolved.item
+        override_dir: ($override_dir | path expand)
+        upstream_dir: ($upstream_dir | path expand)
+        files: (scan-item-nu-files $override_dir $resolved.item)
+    }
+}
+
+export def sync-collection-override [
+    col_name: string
+    item_key: string
+]: nothing -> record {
+    let collections = open-collections
+    if $col_name not-in $collections {
+        throw-error "collection_not_found" $"Collection '($col_name)' is not registered."
+    }
+
+    let col = ($collections | get $col_name)
+    let resolved = (resolve-collection-item $col.dir $item_key)
+    let old_entry = ($col.enabled | get $resolved.item)
+    let updated_entry = (apply-collection-item $col $resolved --autoload=$old_entry.autoload --no-autoload=(not $old_entry.autoload) --use-override)
+
+    let new_enabled = ($col.enabled | upsert $resolved.item $updated_entry)
+    let new_col = ($col | upsert enabled $new_enabled)
+    let new_collections = ($collections | upsert $col_name $new_col)
+    save-collections $new_collections
+    sync-autoload
+
+    $updated_entry
+}
+
+export def reset-collection-override [
+    col_name: string
+    query: string
+]: nothing -> string {
+    let collections = open-collections
+    if $col_name not-in $collections {
+        throw-error "collection_not_found" $"Collection '($col_name)' is not registered."
+    }
+
+    let col = ($collections | get $col_name)
+    let resolved = (resolve-collection-item $col.dir $query)
+    let override_dir = (item-override-dir $col_name $resolved.item)
+
+    if ($override_dir | path exists) {
+        rm --recursive --force $override_dir
+    }
+
+    if $resolved.item in $col.enabled {
+        let old_entry = ($col.enabled | get $resolved.item)
+        let updated_entry = (apply-collection-item $col $resolved --autoload=$old_entry.autoload --no-autoload=(not $old_entry.autoload))
+        let new_enabled = ($col.enabled | upsert $resolved.item $updated_entry)
+        let new_col = ($col | upsert enabled $new_enabled)
+        let new_collections = ($collections | upsert $col_name $new_col)
+        save-collections $new_collections
+        sync-autoload
+    }
+
+    $resolved.item
+}
+
+export def diff-collection-override [
+    col_name: string
+    query: string
+]: nothing -> string {
+    let collections = open-collections
+    if $col_name not-in $collections {
+        throw-error "collection_not_found" $"Collection '($col_name)' is not registered."
+    }
+
+    let col = ($collections | get $col_name)
+    let resolved = (resolve-collection-item $col.dir $query)
+    let upstream_dir = ($col.dir | path join ...($resolved.item | split row '/'))
+    let override_dir = (item-override-dir $col_name $resolved.item)
+
+    if not ($override_dir | path exists) {
+        throw-error "override_not_found" (
+            $"No local override exists for '($resolved.item)' in collection '($col_name)'."
+        )
+    }
+
+    let res = (do { ^git diff --no-index -- $upstream_dir $override_dir } | complete)
+    if $res.exit_code not-in [0 1] {
+        throw-error "diff_failed" $res.stderr
+    }
+
+    $res.stdout
 }
 
 export def update-all-collections []: nothing -> nothing {

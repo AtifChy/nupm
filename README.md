@@ -163,6 +163,12 @@ nupm collection enable nu_scripts custom-completions/cargo aliases/git
 nupm collection enable nu_scripts custom-completions/cargo --no-autoload
 nupm collection enable nu_scripts modules/sample_mod --autoload
 
+# Customize an item locally via copy-on-edit override (keeps upstream clone clean)
+nupm collection edit nu_scripts aliases/git
+nupm collection edit nu_scripts aliases/git --path
+nupm collection edit nu_scripts aliases/git --diff
+nupm collection edit nu_scripts aliases/git --reset
+
 # Disable, update, or remove a collection
 nupm collection disable nu_scripts aliases/git
 nupm collection update nu_scripts

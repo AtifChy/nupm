@@ -386,6 +386,87 @@ export def collection-update [] {
     }
 }
 
+export def collection-edit-path-and-override [] {
+    with-test-env {
+        let repo = (create-mock-collection-repo ($env.NUPM_TEMP | path join mock_nu_scripts))
+        nupm collection add $repo --name nu_scripts --no-confirm
+        nupm collection enable nu_scripts aliases/git
+
+        let target = (nupm collection edit nu_scripts aliases/git --path)
+        assert ($target | path exists)
+        assert ("overrides" in $target)
+
+        'export alias mock-gs = echo "git status custom"'
+        | save --raw --force $target
+
+        let listed = (nupm collection list nu_scripts --enabled | where item == "aliases/git" | first)
+        assert equal $listed.override true
+
+        let autoload = ($env.NUPM_HOME | path join autoload.nu)
+        let alias_res = (^$nu.current-exe --no-config-file --commands $"source ($autoload | to nuon); mock-gs" | complete)
+        assert equal $alias_res.exit_code 0
+        assert equal ($alias_res.stdout | str trim) "git status custom"
+    }
+}
+
+export def collection-edit-preserved-on-update [] {
+    with-test-env {
+        let repo = (create-mock-collection-repo ($env.NUPM_TEMP | path join mock_nu_scripts))
+        nupm collection add $repo --name nu_scripts --no-confirm
+        nupm collection enable nu_scripts aliases/git
+
+        let target = (nupm collection edit nu_scripts aliases/git --path)
+        'export alias mock-gs = echo "git status custom"'
+        | save --raw --force $target
+
+        'export alias mock-gs = echo "git status v2"'
+        | save --raw --force ($repo | path join aliases git git-aliases.nu)
+        git -C $repo add . | ignore
+        git -C $repo commit -m "upstream update" | ignore
+
+        nupm collection update nu_scripts
+
+        let autoload = ($env.NUPM_HOME | path join autoload.nu)
+        let alias_res = (^$nu.current-exe --no-config-file --commands $"source ($autoload | to nuon); mock-gs" | complete)
+        assert equal $alias_res.exit_code 0
+        assert equal ($alias_res.stdout | str trim) "git status custom"
+    }
+}
+
+export def collection-edit-diff-and-reset [] {
+    with-test-env {
+        let repo = (create-mock-collection-repo ($env.NUPM_TEMP | path join mock_nu_scripts))
+        nupm collection add $repo --name nu_scripts --no-confirm
+        nupm collection enable nu_scripts aliases/git
+
+        let target = (nupm collection edit nu_scripts aliases/git --path)
+        'export alias mock-gs = echo "git status custom"'
+        | save --raw --force $target
+
+        'export alias mock-gs = echo "git status v2"'
+        | save --raw --force ($repo | path join aliases git git-aliases.nu)
+        git -C $repo add . | ignore
+        git -C $repo commit -m "upstream update" | ignore
+
+        nupm collection update nu_scripts
+
+        let diff_out = (nupm collection edit nu_scripts aliases/git --diff)
+        assert ("git status v2" in $diff_out)
+        assert ("git status custom" in $diff_out)
+
+        nupm collection edit nu_scripts aliases/git --reset
+        assert (not ($target | path exists))
+
+        let listed = (nupm collection list nu_scripts --enabled | where item == "aliases/git" | first)
+        assert equal $listed.override false
+
+        let autoload = ($env.NUPM_HOME | path join autoload.nu)
+        let alias_res = (^$nu.current-exe --no-config-file --commands $"source ($autoload | to nuon); mock-gs" | complete)
+        assert equal $alias_res.exit_code 0
+        assert equal ($alias_res.stdout | str trim) "git status v2"
+    }
+}
+
 export def list-and-uninstall [] {
     with-test-env {
         nupm install --path tests/packages/spam_script
